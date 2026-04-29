@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PHOTOREDUC - Compresor de Imágenes</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        .drop-zone {
+            border: 2px dashed #cbd5e1;
+            transition: all 0.3s ease;
+        }
+        .drop-zone:hover, .drop-zone.drag-over {
+            border-color: #3b82f6;
+            background-color: #eff6ff;
+        }
+        .custom-range::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            background: #3b82f6;
+            cursor: pointer;
+            border-radius: 50%;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen font-sans text-gray-900">
+
+    <div class="max-w-4xl mx-auto px-4 py-8">
+        <!-- Header -->
+        <header class="text-center mb-10">
+            <h1 class="text-4xl font-extrabold text-blue-600 mb-2 uppercase tracking-tight">
+                <i class="fas fa-compress-arrows-alt mr-2"></i>PHOTOREDUC
+            </h1>
+            <p class="text-gray-600">Reduce el peso de tus imágenes en segundos sin sacrificar calidad visual.</p>
+        </header>
+
+        <!-- Main Card -->
+        <div class="bg-white rounded-2xl shadow-xl p-6 md:p-8">
+            
+            <!-- Upload Zone -->
+            <div id="dropZone" class="drop-zone rounded-xl p-10 text-center cursor-pointer mb-6">
+                <input type="file" id="fileInput" accept="image/*" class="hidden">
+                <div id="uploadPrompt">
+                    <i class="fas fa-cloud-upload-alt text-5xl text-blue-400 mb-4"></i>
+                    <p class="text-lg font-medium">Haz clic o arrastra una imagen aquí</p>
+                    <p class="text-sm text-gray-400 mt-1">Soporta JPG, PNG, WebP</p>
+                </div>
+            </div>
+
+            <!-- Editor Section (Hidden by default) -->
+            <div id="editorSection" class="hidden space-y-8">
+                
+                <div class="grid md:grid-cols-2 gap-6">
+                    <!-- Original Preview -->
+                    <div class="space-y-2">
+                        <p class="text-sm font-semibold text-gray-500 uppercase">Original</p>
+                        <div class="bg-gray-100 rounded-lg overflow-hidden h-64 flex items-center justify-center">
+                            <img id="originalPreview" class="max-h-full max-w-full object-contain">
+                        </div>
+                        <p id="originalSize" class="text-sm text-gray-600 italic"></p>
+                    </div>
+
+                    <!-- Result Preview -->
+                    <div class="space-y-2">
+                        <p class="text-sm font-semibold text-blue-500 uppercase">Comprimida</p>
+                        <div class="bg-gray-100 rounded-lg overflow-hidden h-64 flex items-center justify-center">
+                            <img id="compressedPreview" class="max-h-full max-w-full object-contain">
+                        </div>
+                        <p id="compressedSize" class="text-sm text-blue-600 font-bold italic"></p>
+                    </div>
+                </div>
+
+                <!-- Controls -->
+                <div class="bg-blue-50 rounded-xl p-6 space-y-4">
+                    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <div class="flex-1">
+                            <label for="qualityRange" class="block text-sm font-bold text-gray-700 mb-2">
+                                Calibrador de Calidad: <span id="qualityValue">80</span>%
+                            </label>
+                            <input type="range" id="qualityRange" min="5" max="100" value="80" 
+                                   class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer custom-range">
+                            <div class="flex justify-between text-xs text-gray-400 mt-2">
+                                <span>Más Compresión (Menos MB)</span>
+                                <span>Mejor Calidad (Más MB)</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="flex flex-wrap gap-4 justify-center">
+                    <button id="downloadBtn" class="bg-blue-600 hover:bg-blue-700 text-white px-8 py-3 rounded-lg font-bold shadow-lg transition-all flex items-center">
+                        <i class="fas fa-download mr-2"></i> Descargar Imagen
+                    </button>
+                    <button id="clearBtn" class="bg-gray-200 hover:bg-gray-300 text-gray-700 px-8 py-3 rounded-lg font-bold transition-all flex items-center">
+                        <i class="fas fa-trash-alt mr-2"></i> Limpiar Aplicación
+                    </button>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- Info Section -->
+        <footer class="mt-12 text-center text-gray-400 text-sm">
+            <p>Tus fotos se procesan localmente en tu navegador. Privacidad 100% garantizada por <strong>PHOTOREDUC</strong>.</p>
+        </footer>
+    </div>
+
+    <script>
+        const fileInput = document.getElementById('fileInput');
+        const dropZone = document.getElementById('dropZone');
+        const editorSection = document.getElementById('editorSection');
+        const uploadPrompt = document.getElementById('uploadPrompt');
+        const originalPreview = document.getElementById('originalPreview');
+        const compressedPreview = document.getElementById('compressedPreview');
+        const originalSizeText = document.getElementById('originalSize');
+        const compressedSizeText = document.getElementById('compressedSize');
+        const qualityRange = document.getElementById('qualityRange');
+        const qualityValue = document.getElementById('qualityValue');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const clearBtn = document.getElementById('clearBtn');
+
+        let originalImage = null;
+        let originalFileName = "";
+        let originalFileType = "";
+
+        // Interacciones de la Interfaz
+        dropZone.addEventListener('click', () => fileInput.click());
+        
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('drag-over');
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('drag-over');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('drag-over');
+            if (e.dataTransfer.files.length) {
+                handleFile(e.dataTransfer.files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length) {
+                handleFile(e.target.files[0]);
+            }
+        });
+
+        qualityRange.addEventListener('input', (e) => {
+            qualityValue.innerText = e.target.value;
+            if (originalImage) {
+                compressImage();
+            }
+        });
+
+        clearBtn.addEventListener('click', resetApp);
+
+        // Funciones Principales
+        function handleFile(file) {
+            if (!file.type.startsWith('image/')) {
+                showMessage("Por favor, sube solo archivos de imagen.");
+                return;
+            }
+
+            originalFileName = file.name.split('.').slice(0, -1).join('.');
+            originalFileType = file.type;
+            const reader = new FileReader();
+
+            reader.onload = (e) => {
+                originalImage = new Image();
+                originalImage.src = e.target.result;
+                originalImage.onload = () => {
+                    originalPreview.src = e.target.result;
+                    originalSizeText.innerText = `Tamaño: ${formatBytes(file.size)}`;
+                    
+                    // Mostrar editor y ocultar zona de carga
+                    dropZone.classList.add('hidden');
+                    editorSection.classList.remove('hidden');
+                    
+                    compressImage();
+                };
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function compressImage() {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            
+            canvas.width = originalImage.width;
+            canvas.height = originalImage.height;
+            
+            ctx.drawImage(originalImage, 0, 0);
+
+            const quality = qualityRange.value / 100;
+            
+            // Los PNG no soportan calidad nativa en toDataURL para compresión 
+            // Convertimos a JPEG/WebP para una reducción de tamaño eficiente
+            const outputType = originalFileType === 'image/png' ? 'image/jpeg' : originalFileType;
+            const compressedDataUrl = canvas.toDataURL(outputType, quality);
+            
+            compressedPreview.src = compressedDataUrl;
+            
+            // Calcular tamaño del base64
+            const head = `data:${outputType};base64,`;
+            const sizeInBytes = Math.round((compressedDataUrl.length - head.length) * 3 / 4);
+            compressedSizeText.innerText = `Tamaño: ${formatBytes(sizeInBytes)}`;
+        }
+
+        function downloadImage() {
+            const link = document.createElement('a');
+            link.href = compressedPreview.src;
+            const extension = originalFileType === 'image/png' ? 'jpg' : originalFileType.split('/')[1];
+            link.download = `${originalFileName}_photoreduc.${extension}`;
+            link.click();
+        }
+
+        downloadBtn.addEventListener('click', downloadImage);
+
+        function resetApp() {
+            originalImage = null;
+            fileInput.value = "";
+            originalPreview.src = "";
+            compressedPreview.src = "";
+            editorSection.classList.add('hidden');
+            dropZone.classList.remove('hidden');
+            qualityRange.value = 80;
+            qualityValue.innerText = "80";
+        }
+
+        function formatBytes(bytes, decimals = 2) {
+            if (bytes === 0) return '0 Bytes';
+            const k = 1024;
+            const dm = decimals < 0 ? 0 : decimals;
+            const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
+        }
+
+        function showMessage(msg) {
+            const toast = document.createElement('div');
+            toast.className = "fixed bottom-5 left-1/2 -translate-x-1/2 bg-gray-800 text-white px-6 py-3 rounded-full shadow-2xl z-50 transition-opacity";
+            toast.innerText = msg;
+            document.body.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 500);
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
